@@ -29,7 +29,7 @@ function storage(key: string, value?: string): string {
 
 /** Server from ?coachserver=, then this browser's saved choice, then the build default. */
 export function coachConfig(params: URLSearchParams): CoachServerConfig | null {
-  const fromUrl = params.get('coachserver');
+  let fromUrl = params.get('coachserver');
   if (fromUrl !== null) storage(SERVER_KEY, fromUrl);
   // Retire visitor credentials; model API keys are read only by the coach server.
   storage('omniriff.coachKey', '');
@@ -40,6 +40,14 @@ export function coachConfig(params: URLSearchParams): CoachServerConfig | null {
     clean.searchParams.delete('coachkey');
     history.replaceState(null, '', clean);
   }
+  // The retired service used paid providers; migrate its saved links to the configured server.
+  const saved = storage(SERVER_KEY);
+  const retired = (value: string | null) => {
+    try { return new URL(value || '').hostname === 'coach-production-73284aee.up.railway.app'; }
+    catch { return false; }
+  };
+  if (retired(saved)) storage(SERVER_KEY, '');
+  if (retired(fromUrl)) fromUrl = null;
   const url = fromUrl ?? (storage(SERVER_KEY) || (import.meta.env.VITE_COACH_SERVER as string | undefined) || '');
   return url ? { url } : null;
 }

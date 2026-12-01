@@ -35,6 +35,17 @@ describe('public hosted coach connection', () => {
     expect(clean.searchParams.get('source')).toBe('live');
   });
 
+  it('migrates only the retired paid coach service to the configured default', () => {
+    const retired = 'wss://coach-production-73284aee.up.railway.app/coach';
+    saved.set('omniriff.coachServer', retired);
+    expect(coachConfig(new URLSearchParams())).toEqual({ url: 'wss://configured.example/coach' });
+    expect(saved.has('omniriff.coachServer')).toBe(false);
+    expect(coachConfig(new URLSearchParams({ coachserver: retired })))
+      .toEqual({ url: 'wss://configured.example/coach' });
+    expect(coachConfig(new URLSearchParams({ coachserver: 'wss://custom.example/coach' })))
+      .toEqual({ url: 'wss://custom.example/coach' });
+  });
+
   it('sends only a credential-free protocol hello', () => {
     const events = new Map<string, () => void>();
     const send = vi.fn();
