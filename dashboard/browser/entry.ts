@@ -2,7 +2,7 @@ import { SourceManager, initialSourceMode, type OperatingMode } from './source-m
 import type { StateFrame, HandFrame } from './protocol/types';
 import './controls.css';
 import { RemoteCoach, coachConfig } from './coach/remote-coach';
-import { DemoCoach, resetDemoMemory } from './coach/demo-coach';
+import { DemoCoach } from './coach/demo-coach';
 import { AutoplayShowcase } from './coach/autoplay-showcase';
 import { installVoiceMic, saveVoiceMic, savedVoiceMic } from './audio/voice-mic';
 
@@ -117,18 +117,6 @@ dialog.innerHTML = `
     <p>Connect your USB Arduino footswitch (115200 baud). Tap to loop, hold to approve. <strong>Double-tap to talk to Riff</strong>: say it, then pause (or tap) to send. Riff hears the voice mic, not the guitar.</p>
     <div class="browser-actions"><button type="button" id="pedalConnect">Connect USB pedal</button></div>
     <p id="pedalStatus" role="status" aria-live="polite"></p>
-  </details>
-  <details id="devDemo"><summary>Dev demo <span id="devMode"></span></summary>
-    <div id="devLocked" hidden>
-      <label>Password<input id="devPass" type="password" autocomplete="off"></label>
-      <div class="browser-actions"><button type="button" id="devUnlock">Unlock</button></div>
-    </div>
-    <div id="devOpen">
-      <div class="browser-actions"><button type="button" id="devLive">My guitar + camera</button><button type="button" id="devSim">Simulated guitar</button></div>
-      <div class="browser-actions"><button type="button" id="demoReset">Reset for the pitch</button><button type="button" id="demoLeave">Leave dev demo</button><button type="button" id="devLock" hidden>Lock</button></div>
-      <p>The pitch session, scripted. <strong>Simulated guitar</strong> is the backup when the real rig fails: the computer plays the riff and you take it from the keyboard. <strong>L</strong> starts and stops a take, <strong>V</strong> (hold) or a pedal double-tap talks to Riff, <strong>Y</strong> or a pedal hold approves.</p>
-    </div>
-    <p id="devStatus" role="status" aria-live="polite"></p>
   </details>
   <p class="browser-footnote">${showcaseMode ? 'The looper and effects run locally. Riff’s story here is scripted and makes no coach-server request.' : 'Filter, reverb and looping run in your browser. Riff, the coach, runs on the coach server.'}</p>`;
 document.body.append(dialog);
@@ -362,22 +350,6 @@ function reloadWithCoach(enabled: boolean) {
 $('coachConnect').addEventListener('click', () => reloadWithCoach(true));
 $('coachForget').addEventListener('click', () => reloadWithCoach(false));
 
-// Dev demo: the two ways to run the scripted session (same as ?coach=demo&source=...).
-function reloadDemo(demo: boolean, source?: 'live' | 'simulator') {
-  const next = new URL(location.href);
-  for (const key of ['coach', 'fresh', 'coachserver', 'coachkey']) next.searchParams.delete(key);
-  if (demo) next.searchParams.set('coach', 'demo');
-  next.searchParams.set('source', source ?? (selectedMode() === 'live' ? 'live' : 'simulator'));
-  location.assign(next);
-}
-// Retain the existing DOM and styling; retired password controls stay inert and hidden.
-$('demoReset').hidden = $('demoLeave').hidden = !demoCoach;
-$('devMode').textContent = demoCoach ? '· ON' : '';
-if (demoCoach) ($('devDemo') as HTMLDetailsElement).open = true;
-$('devLive').addEventListener('click', () => reloadDemo(true, 'live'));
-$('devSim').addEventListener('click', () => reloadDemo(true, 'simulator'));
-$('demoReset').addEventListener('click', () => { resetDemoMemory(); reloadDemo(true); });   // the pitch opening
-$('demoLeave').addEventListener('click', () => reloadDemo(false));
 $('coachMode').textContent = showcaseCoach ? '· SCRIPTED SHOWCASE' : demoCoach ? '· DEV DEMO' : remoteCoach ? '· LIVE' : '';
 for (const id of ['coachServer', 'coachKey', 'coachConnect', 'coachForget']) {
   const el = document.getElementById(id);
