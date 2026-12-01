@@ -3,8 +3,8 @@
 The website (omniriff.vercel.app) is the instrument: your guitar through the browser's effects and
 looper, your webcam for the hand. Riff, the AI coach, runs on a small server (`coach/server.py`)
 that holds the Gemini API key. With the server configured and quota available,
-anyone on the team can do a **real test** from a computer with a browser:
-no Python or model key on the player's computer. The team passcode is still required.
+any visitor can do a **real test** from a computer with a browser:
+no Python, passcode, or model key on the player's computer.
 
 ```
 browser (Vercel)                                   coach server (any container host)
@@ -16,11 +16,12 @@ browser (Vercel)                                   coach server (any container h
 ```
 
 ## Test it from the website
-1. Open the site, open **Riff, the AI coach** in the settings, paste the server address
-   (`wss://.../coach`) and the team passcode, **Connect Riff**. (Or open
-   `https://omniriff.vercel.app/?coachserver=wss://.../coach&coachkey=PASSCODE` once; the browser remembers.)
-2. Pick **Live audio + camera** (your guitar; choose the interface's instrument channel) or
-   **Browser simulator**, press Start.
+1. Open the site. Riff connects to the server configured by `VITE_COACH_SERVER` without a
+   passcode. For another server, open **Riff, the AI coach** in settings, paste its address
+   (`wss://.../coach`) and select **Connect Riff**. The browser remembers that address.
+2. **Live audio + camera** is selected by default. Choose the interface's instrument channel
+   and press Start to grant microphone/camera access. **Browser simulator** remains available;
+   explicit `?source=simulator` and `?showcase=1` links retain their simulated behavior.
 3. Type or say what you're working on (hold V), or press **Y**. Record a loop (Record loop / L),
    play 10+ seconds, Finish. Riff listens, thinks (plan on screen) and answers. Y approves a drill.
 
@@ -41,15 +42,16 @@ provider-enforced billing cap or Gemini price quote. Hosting costs are separate.
 On your own machine (keys from `.env` / `~/.config/omniriff/.env`):
 
 ```sh
-python -m coach.server --no-passcode               # ws://127.0.0.1:8787/coach, loopback only
+python -m coach.server                             # ws://127.0.0.1:8787/coach
 npm run build && npm run preview                   # http://127.0.0.1:4173/?coachserver=ws://127.0.0.1:8787/coach
 python -m tools.showcase.realrun --out runs/showcase/check   # or drive a whole session from a script
 ```
 
 **Railway endpoint (Angelo's account, Gemini):** `wss://coach-production-9a978997.up.railway.app/coach`.
 Project `omniriff-coach`, service `coach`, deployed from main at 3438f29 (#225) with the Railway CLI
-(no Git connection), so redeploy by hand after coach changes merge. The passcode is shared privately
-by Angelo, never on the board. The old endpoint on SM's account (`coach-production-73284aee`) runs
+(no Git connection), so redeploy by hand after coach changes merge. The public-access server must
+be deployed along with this frontend: the old build rejects the credential-free handshake.
+The old endpoint on SM's account (`coach-production-73284aee`) runs
 the retired Anthropic/ElevenLabs build and should be paused; do not point clients at it.
 
 ```sh
@@ -60,24 +62,28 @@ npx @railway/cli@latest up --service coach --ci
 
 The service builds `coach/Dockerfile` (service variable `RAILWAY_DOCKERFILE_PATH=coach/Dockerfile`;
 Railway ignored `railway.json` and tried to build the website without it), has a volume at `/data`,
-and variables `GOOGLE_API_KEY` (or `GEMINI_API_KEY`), `OMNIRIFF_COACH_PASSCODE`,
-`OMNIRIFF_COACH_LIMIT_USD=8`, `OMNIRIFF_COACH_MAX_SESSIONS=3`. Logs: `npx @railway/cli@latest logs --service coach`.
+and variables `GOOGLE_API_KEY` (or `GEMINI_API_KEY`), `OMNIRIFF_COACH_LIMIT_USD=8`,
+`OMNIRIFF_COACH_MAX_SESSIONS=3`. `OMNIRIFF_COACH_PASSCODE` is no longer read and can be removed.
+Logs: `npx @railway/cli@latest logs --service coach`.
 
 Other hosts (any Docker host; Fly.io shown). One machine, a volume for memory, secrets for keys:
 
 ```sh
 fly launch --dockerfile coach/Dockerfile --name omniriff-coach --no-deploy --internal-port 8787
 fly volumes create coach_data --size 1        # then add to fly.toml: [mounts] source="coach_data" destination="/data"
-fly secrets set GOOGLE_API_KEY=... OMNIRIFF_COACH_PASSCODE=...
+fly secrets set GOOGLE_API_KEY=...
 fly deploy
 curl https://omniriff-coach.fly.dev/healthz    # ok
 ```
 
 Then in Vercel set `VITE_COACH_SERVER=wss://omniriff-coach.fly.dev/coach` so the site connects by
-default (players still need the passcode). Settings: `OMNIRIFF_COACH_ORIGINS` adds allowed page
+default. Settings: `OMNIRIFF_COACH_ORIGINS` adds allowed page
 origins (preview URLs); `OMNIRIFF_COACH_MAX_SESSIONS` (default 3) limits concurrent players.
 Do not retain Anthropic or ElevenLabs keys for this coach; they are no longer
 needed. Keep the Gemini key on the server, never in Vercel's public `VITE_*` variables.
+Visitors send a credential-free `omniriff.hello` handshake; model calls still use
+`coach/models.py` to read the server's existing default environment key. The origin allowlist,
+three-session limit, shared usage guard, and approval before rig changes remain in place.
 
 ## Limits
 - One looper take at a time, up to 30 s; the take is the dry input (before effects), resampled to 16 kHz.

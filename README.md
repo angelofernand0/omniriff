@@ -23,7 +23,7 @@
 * **Play Online Right Now:** [**https://omniriff.courses**](https://omniriff.courses/) (Mirror: [**omniriff.vercel.app**](https://omniriff.vercel.app/))
   * **Browser Simulator:** Zero-install instant rig. Generated guitar loops and simulated hand gestures run 100% in your browser without hardware or accounts.
   * **Live Audio + Camera:** Plug in your electric guitar via any USB audio interface (e.g. Focusrite Scarlett Solo) and use your laptop or USB webcam for live, real-time gesture shaping.
-* **Team Passcode for Hosted Coach:** Available privately to hackathon judges to unlock live conversational AI coaching sessions powered by LangChain Deep Agents.
+* **Hosted Coach:** Visitors need no team passcode or personal API key. The configured coach server uses its own environment API key; see [hosted setup](docs/HOSTED-COACH.md).
 
 ---
 

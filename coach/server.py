@@ -1,15 +1,14 @@
 """Hosted coach: the real coach, one session per browser, over one WebSocket.
 
 The website (browser instrument: your guitar + webcam) connects to
-wss://<host>/coach?player=<id> and must send {"type": "omniriff.hello", "key": <team passcode>}
-as its first message within 5 s (the passcode never rides in a URL, so proxy access logs can't
-record it; it is compared in constant time). Nothing else, and no model call, happens before that.
-A missing Origin header (a native client, e.g. tools/showcase/realrun.py) is allowed: the passcode
-still gates it; browsers always send Origin, and only listed page origins are accepted.
+wss://<host>/coach?player=<id> and sends {"type": "omniriff.hello"} as its first message
+within 5 s. Visitors need no passcode or API key. Nothing else, and no model call, happens
+before the protocol handshake. A missing Origin header (a native client) is allowed;
+browsers always send Origin, and only listed page origins are accepted.
 Each connection gets the same CoachRunner the local rig uses, with three adapters instead of the
 loopback sockets:
 
-  browser -> server  omniriff.hello     first message: the team passcode
+  browser -> server  omniriff.hello     first message: protocol handshake, no credentials
                      coach.say / coach.approve / coach.reject   (same as the local dashboard)
                      omniriff.state     the browser looper's state (loop, bypass, filter, reverb)
                      omniriff.practice  Y / pedal hold: start or pause a practice round
@@ -17,18 +16,17 @@ loopback sockets:
   server -> browser  coach.frame / coach.audio                   (same as the local dashboard)
                      omniriff.control   an approved rig change, applied by the browser engine
 
-The API keys stay in this process. A team passcode, a session limit and the shared
-budget guard keep strangers from spending credit. Memory is kept per player id under
+The default API key comes from GOOGLE_API_KEY or GEMINI_API_KEY in this process.
+Origin checks, a session limit and the shared budget guard remain. Memory is kept per player id under
 the data directory, so "Last time..." works across visits on a persistent disk.
 
-    OMNIRIFF_COACH_PASSCODE=... python -m coach.server --port 8787
+    python -m coach.server --port 8787
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import base64
-import hmac
 import json
 import logging
 import os
@@ -244,9 +242,8 @@ class Session:
 
 
 class CoachServer:
-    def __init__(self, *, passcode: str | None, origins: set[str], data: Path, max_sessions: int):
+    def __init__(self, *, origins: set[str], data: Path, max_sessions: int):
         from .budget import BudgetGuard
-        self.passcode = passcode
         self.origins = origins
         self.data = data
         self.max_sessions = max_sessions
@@ -274,12 +271,6 @@ class CoachServer:
             return self._reject(connection, HTTPStatus.SERVICE_UNAVAILABLE, "coach is busy, try again soon")
         return None
 
-    def authorized(self, key: object) -> bool:
-        """Constant-time passcode check; no passcode configured = loopback test mode."""
-        if not self.passcode:
-            return True
-        return isinstance(key, str) and hmac.compare_digest(key.encode(), self.passcode.encode())
-
     async def handle(self, websocket) -> None:
         player = parse_qs(urlsplit(websocket.request.path).query)["player"][0]
         try:
@@ -288,8 +279,8 @@ class CoachServer:
             hello = None
         except Exception:
             return  # the client went away before saying hello
-        if not (isinstance(hello, dict) and hello.get("type") == "omniriff.hello" and self.authorized(hello.get("key"))):
-            await websocket.close(4401, "wrong passcode")
+        if not (isinstance(hello, dict) and hello.get("type") == "omniriff.hello"):
+            await websocket.close(4400, "protocol hello required")
             return
         if len(self.sessions) >= self.max_sessions:
             await websocket.close(4503, "coach is busy, try again soon")
@@ -340,18 +331,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     parser.add_argument("--data", type=Path, default=Path(os.environ.get("OMNIRIFF_COACH_DATA", ROOT / "runs" / "coach-server")))
     parser.add_argument("--max-sessions", type=int, default=int(os.environ.get("OMNIRIFF_COACH_MAX_SESSIONS", "3")))
-    parser.add_argument("--no-passcode", action="store_true", help="local testing only: accept any client on loopback")
+    parser.add_argument("--no-passcode", action="store_true", help=argparse.SUPPRESS)  # legacy launchers
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="coach-server: %(levelname)s %(message)s")
     from .smoke import load_key
     load_key()
-    passcode = os.environ.get("OMNIRIFF_COACH_PASSCODE") or None
-    if not passcode and not args.no_passcode:
-        parser.error("set OMNIRIFF_COACH_PASSCODE (or --no-passcode for a loopback test)")
-    if args.no_passcode and args.host not in ("127.0.0.1", "localhost"):
-        parser.error("--no-passcode is only allowed on 127.0.0.1")
     extra = {o.strip() for o in os.environ.get("OMNIRIFF_COACH_ORIGINS", "").split(",") if o.strip()}
-    server = CoachServer(passcode=passcode, origins=set(DEFAULT_ORIGINS) | extra,
+    server = CoachServer(origins=set(DEFAULT_ORIGINS) | extra,
                          data=args.data, max_sessions=args.max_sessions)
     try:
         asyncio.run(server.serve(args.host, args.port))

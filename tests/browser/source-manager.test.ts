@@ -2,7 +2,18 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../dashboard/browser/adapters/browser-live', () => ({ BrowserLiveAdapter: class {} }));
 vi.mock('../../dashboard/browser/adapters/browser-simulator', () => ({ BrowserSimulatorAdapter: class {} }));
 vi.mock('../../dashboard/browser/adapters/python-bridge', () => ({ PythonBridgeAdapter: class {} }));
-import { SourceManager } from '../../dashboard/browser/source-manager';
+import { SourceManager, initialSourceMode } from '../../dashboard/browser/source-manager';
+
+describe('initial input source', () => {
+  it.each(['', 'source=live', 'source=unknown'])('defaults to live for %s', query => {
+    expect(initialSourceMode(new URLSearchParams(query))).toBe('live');
+  });
+  it('preserves explicit simulator, Python and scripted showcase selection', () => {
+    expect(initialSourceMode(new URLSearchParams('source=simulator'))).toBe('simulator');
+    expect(initialSourceMode(new URLSearchParams('source=python'))).toBe('python');
+    expect(initialSourceMode(new URLSearchParams('source=live&showcase=1'))).toBe('simulator');
+  });
+});
 
 function fake(label: string) {
   let state = (_: any) => {}, hand = (_: any) => {}, connection = (_: any) => {};

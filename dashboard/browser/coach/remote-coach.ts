@@ -12,10 +12,9 @@ import type { StateFrame, HandFrame } from '../protocol/types';
 import type { TrackedHand } from '../vision/hand-tracker';
 import { isThumbsUp, ThumbsUpHold } from '../vision/thumbs-up';
 
-export interface CoachServerConfig { url: string; key: string; }
+export interface CoachServerConfig { url: string; }
 
 const SERVER_KEY = 'omniriff.coachServer';
-const PASS_KEY = 'omniriff.coachKey';
 const PLAYER_KEY = 'omniriff.player';
 const TAKE_RATE = 16000;            // Ears listens to the pick attack; 16 kHz keeps a 30 s take ~1 MB
 const HAND_KEEP_MS = 40_000;
@@ -32,18 +31,20 @@ function storage(key: string, value?: string): string {
 export function coachConfig(params: URLSearchParams): CoachServerConfig | null {
   const fromUrl = params.get('coachserver');
   if (fromUrl !== null) storage(SERVER_KEY, fromUrl);
+  // Retire visitor credentials; model API keys are read only by the coach server.
+  storage('omniriff.coachKey', '');
+  storage('omniriff.devDemoKey', '');
   if (params.get('coachkey') !== null) {
-    storage(PASS_KEY, params.get('coachkey')!);
-    // Keep the passcode out of the address bar, history and anything copied from it.
+    // Clean old shared links without retaining or transmitting their passcode.
     const clean = new URL(location.href);
     clean.searchParams.delete('coachkey');
     history.replaceState(null, '', clean);
   }
   const url = fromUrl ?? (storage(SERVER_KEY) || (import.meta.env.VITE_COACH_SERVER as string | undefined) || '');
-  return url ? { url, key: storage(PASS_KEY) } : null;
+  return url ? { url } : null;
 }
 
-export function saveCoachConfig(url: string, key: string): void { storage(SERVER_KEY, url.trim()); storage(PASS_KEY, key.trim()); }
+export function saveCoachConfig(url: string): void { storage(SERVER_KEY, url.trim()); }
 
 function playerId(): string {
   let id = storage(PLAYER_KEY);
@@ -115,15 +116,14 @@ export class RemoteCoach {
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.addEventListener('open', () => {
-      // The passcode goes in the first message, never in the URL (proxy logs record URLs).
-      ws.send(JSON.stringify({ type: 'omniriff.hello', key: this.config.key }));
+      ws.send(JSON.stringify({ type: 'omniriff.hello' }));
       this.status('Riff is connected.');
       window.clearInterval(this.pump);
       this.pump = window.setInterval(() => this.sendState(), 250);
     });
     ws.addEventListener('close', event => {
       if (this.ws === ws) { this.ws = null; window.clearInterval(this.pump); }
-      this.status(event.code === 4401 ? 'Wrong team passcode. Check it in the coach settings.'
+      this.status(event.code === 4401 ? 'The coach server needs the public-access update. Please contact the site operator.'
         : event.code === 4503 ? 'Riff is busy with other players. Try again in a minute.'
         : event.code === 1006 ? 'Cannot reach the coach server (check the address).' : 'Coach disconnected.');
     });
