@@ -5,6 +5,7 @@ import { RemoteCoach, coachConfig } from './coach/remote-coach';
 import { DemoCoach } from './coach/demo-coach';
 import { AutoplayShowcase } from './coach/autoplay-showcase';
 import { installVoiceMic, saveVoiceMic, savedVoiceMic } from './audio/voice-mic';
+import { rememberQuickStart, shouldShowQuickStart } from './onboarding';
 
 type BrowserSource = {
   onState(cb: (frame: StateFrame) => void): void;
@@ -85,6 +86,14 @@ sourceButton.className = 'browser-source-button';
 sourceButton.textContent = 'START SOUND';
 sourceButton.setAttribute('aria-label', 'Sound and source settings');
 document.getElementById('drawerBtn')!.before(sourceButton);
+const helpLink = document.createElement('a');
+helpLink.href = 'guide.html';
+helpLink.className = 'browser-help-link';
+helpLink.textContent = 'HELP';
+helpLink.target = '_blank';
+helpLink.rel = 'noopener';
+helpLink.setAttribute('aria-label', 'Help and quick start (opens in a new tab)');
+document.getElementById('drawerBtn')!.before(helpLink);
 
 const dialog = document.createElement('dialog');
 dialog.className = 'browser-settings';
@@ -92,6 +101,13 @@ dialog.setAttribute('aria-labelledby', 'browserTitle');
 dialog.innerHTML = `
   <form method="dialog" class="browser-settings-heading"><h1 id="browserTitle">PLAY OMNIRIFF</h1><button aria-label="Close sound settings">×</button></form>
   <p class="browser-intro">A guitar, effects, and hand control. Right in your browser.</p>
+  <section id="browserWelcome" class="browser-welcome" aria-labelledby="welcomeTitle" hidden>
+    <h2 id="welcomeTitle">First time here?</h2>
+    <p>Choose your input, record a phrase, and get one clear thing to practice. The quick start shows you how.</p>
+    <div class="browser-actions"><a id="welcomeGuide" class="browser-guide-link" href="guide.html" target="_blank" rel="noopener">Open quick start <span class="browser-new-tab">(new tab)</span></a><button id="welcomeDismiss" type="button">Skip for now</button></div>
+    <p class="browser-welcome-note">You can always reopen the guide from Help.</p>
+  </section>
+  <p id="browserHelpRow" class="browser-help-row"><a href="guide.html" target="_blank" rel="noopener">Help & quick start <span class="browser-new-tab">(new tab)</span></a></p>
   <label>Source<select id="browserMode"><option value="simulator">Browser simulator</option><option value="live">Live audio + camera</option></select></label>
   <p id="browserDescription"></p>
   <p id="browserStatus" role="status" aria-live="polite">Ready. Sound starts when you press Start.</p>
@@ -110,6 +126,8 @@ dialog.innerHTML = `
     <label hidden>Coach server<input id="coachServer" type="url" placeholder="wss://…/coach" autocomplete="off" disabled></label>
     <label hidden>Team passcode<input id="coachKey" type="password" autocomplete="off" disabled></label>
     <label>Voice mic (talking to Riff)<select id="voiceMic"><option value="">Laptop mic (automatic)</option></select></label>
+    <label class="browser-check"><input id="systemVoice" type="checkbox" aria-describedby="systemVoiceHelp">System voice</label>
+    <p id="systemVoiceHelp" class="browser-explainer">Read Riff’s replies aloud with a voice installed on your device. Sound and quality vary by browser and operating system. Feedback is always shown as text.</p>
     <div class="browser-actions"><button type="button" id="coachConnect" hidden>Reconnect Riff</button><button type="button" id="coachForget">Disconnect Riff</button></div>
     <p id="coachStatus" role="status" aria-live="polite"></p>
   </details>
@@ -131,6 +149,40 @@ const stop = $<HTMLButtonElement>('browserStop');
 const mute = $<HTMLButtonElement>('browserMute');
 const status = $('browserStatus');
 mode.value = initialMode === 'live' ? 'live' : 'simulator';
+const welcome = $('browserWelcome');
+const helpRow = $('browserHelpRow');
+welcome.hidden = showcaseMode || !!demoCoach || !shouldShowQuickStart();
+helpRow.hidden = !welcome.hidden;
+function dismissWelcome(focusInput = false) {
+  rememberQuickStart(); welcome.hidden = true; helpRow.hidden = false;
+  if (focusInput) mode.focus();
+}
+$('welcomeDismiss').addEventListener('click', () => dismissWelcome(true));
+$('welcomeGuide').addEventListener('click', () => dismissWelcome());
+
+const systemVoice = $<HTMLInputElement>('systemVoice');
+const SYSTEM_VOICE_KEY = 'omniriff.systemVoiceEnabled';
+type SystemVoice = { enabled(): boolean; setEnabled(enabled: boolean): void };
+const voiceControl = (): SystemVoice | undefined => (window as any).OmniRiff?.systemVoice;
+try { systemVoice.checked = voiceControl()?.enabled() ?? localStorage.getItem(SYSTEM_VOICE_KEY) === '1'; }
+catch { systemVoice.checked = false; }
+systemVoice.addEventListener('change', () => {
+  const control = voiceControl();
+  if (control) control.setEnabled(systemVoice.checked);
+  else {
+    try { localStorage.setItem(SYSTEM_VOICE_KEY, systemVoice.checked ? '1' : '0'); }
+    catch { /* The current checkbox still reflects the player's choice. */ }
+  }
+});
+window.addEventListener('omniriff:system-voice', event => {
+  const enabled = (event as CustomEvent<{ enabled: boolean }>).detail?.enabled;
+  if (typeof enabled === 'boolean') systemVoice.checked = enabled;
+});
+if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+  systemVoice.disabled = true;
+  $('systemVoiceHelp').textContent = 'System voice is unavailable in this browser. Riff’s feedback is always shown as text.';
+}
+if (showcaseMode) systemVoice.closest('label')!.hidden = $('systemVoiceHelp').hidden = true;
 
 function selectedMode(): OperatingMode { return mode.value as OperatingMode; }
 function browserAdapter() { return manager.activeMode === 'live' ? manager.live : manager.simulator; }
@@ -410,3 +462,4 @@ if (pedalLed) {
 describe();
 if (!showcaseMode) void refreshDevices().catch(() => { /* no media devices */ });
 dialog.showModal();
+if (!welcome.hidden) rememberQuickStart();

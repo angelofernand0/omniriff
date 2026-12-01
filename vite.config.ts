@@ -10,7 +10,10 @@ export default defineConfig({
   root: dashboard,
   publicDir: false,
   server: { host: '127.0.0.1' },
-  build: { outDir: '../dist', emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: '../dist', emptyOutDir: true, target: 'es2022',
+    rollupOptions: { input: { main: resolve(dashboard, 'index.html'), guide: resolve(dashboard, 'guide.html') } },
+  },
   plugins: [{
     name: 'omniriff-browser-entry',
     transformIndexHtml: {

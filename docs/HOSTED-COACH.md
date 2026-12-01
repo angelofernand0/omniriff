@@ -31,7 +31,8 @@ charges, the operator must use a free-tier Gemini API project **without billing
 enabled**. An API key cannot prove its project's billing tier. Check
 [Google's current pricing and limits](https://ai.google.dev/gemini-api/docs/pricing).
 Quota exhaustion fails the request rather than selecting a paid model or Vertex AI.
-Riff uses a local browser voice when available, with captions otherwise; it does
+Riff's System voice is off by default. Enable it in sound settings to use a local browser voice;
+voice quality varies by browser and operating system. Feedback always appears as text. Riff does
 not make ElevenLabs requests or play prerecorded ElevenLabs cues.
 
 The server also refuses new model runs near `OMNIRIFF_COACH_LIMIT_USD` (default
@@ -84,6 +85,9 @@ needed. Keep the Gemini key on the server, never in Vercel's public `VITE_*` var
 Visitors send a credential-free `omniriff.hello` handshake; model calls still use
 `coach/models.py` to read the server's existing default environment key. The origin allowlist,
 three-session limit, shared usage guard, and approval before rig changes remain in place.
+
+The first visit includes an optional quick-start prompt. The [quick-start guide](https://omniriff.vercel.app/guide.html)
+is always available from **Help**, including after the prompt has been dismissed.
 
 ## Limits
 - One looper take at a time, up to 30 s; the take is the dry input (before effects), resampled to 16 kHz.
