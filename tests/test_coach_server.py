@@ -7,6 +7,7 @@ import unittest
 from http import HTTPStatus
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 try:
     import numpy as np
@@ -37,7 +38,7 @@ class CoachServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
-        self.srv = server.CoachServer(passcode="team-pass", origins=set(server.DEFAULT_ORIGINS),
+        self.srv = server.CoachServer(origins=set(server.DEFAULT_ORIGINS),
                                       data=self.data, max_sessions=1)
 
     def tearDown(self):
@@ -48,7 +49,7 @@ class CoachServerTest(unittest.TestCase):
         return result[0] if result else None
 
     def test_gate(self):
-        good = "/coach?player=p-0123456789"      # the passcode is never in the URL
+        good = "/coach?player=p-0123456789"
         self.assertIsNone(self.check(good))
         self.assertIsNone(self.check(good, origin="https://omniriff.vercel.app"))
         self.assertIsNone(self.check(good, origin="https://omniriff.courses"))
@@ -60,11 +61,7 @@ class CoachServerTest(unittest.TestCase):
         self.srv.sessions.add(object())
         self.assertEqual(self.check(good), HTTPStatus.SERVICE_UNAVAILABLE)
 
-    def test_passcode_is_checked_in_the_first_message(self):
-        self.assertTrue(self.srv.authorized("team-pass"))
-        for wrong in ("nope", "", None, 5, "team-pass "):
-            self.assertFalse(self.srv.authorized(wrong))
-
+    def test_public_handshake_needs_no_passcode_but_rejects_invalid_protocol(self):
         class HelloSocket(FakeSocket):
             def __init__(self, first):
                 super().__init__()
@@ -78,16 +75,39 @@ class CoachServerTest(unittest.TestCase):
             async def close(self, code, reason):
                 self.closed = (code, reason)
 
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                raise StopAsyncIteration
+
         async def run(first):
             sock = HelloSocket(first)
             await self.srv.handle(sock)
             return sock
-        for first in (json.dumps({"type": "omniriff.hello", "key": "nope"}),
-                      json.dumps({"type": "coach.say", "text": "hi"}), "not json"):
+        for first in (json.dumps({"type": "coach.say", "text": "hi"}), "not json"):
             sock = asyncio.run(run(first))
-            self.assertEqual(sock.closed[0], 4401)
-            self.assertEqual(sock.sent, [])          # nothing about the coach before the passcode
+            self.assertEqual(sock.closed[0], 4400)
+            self.assertEqual(sock.sent, [])          # no session or model before the handshake
             self.assertEqual(self.srv.sessions, set())
+
+        session = Mock(id="test-session", feed=SimpleNamespace(frame={"type": "coach.frame"}),
+                       thread=Mock(), close=Mock())
+        with patch.object(server, "Session", return_value=session) as create:
+            sock = asyncio.run(run(json.dumps({"type": "omniriff.hello"})))
+        self.assertIsNone(sock.closed)
+        self.assertEqual(sock.sent, [{"type": "coach.frame"}])
+        create.assert_called_once()
+        session.thread.start.assert_called_once()
+        session.close.assert_called_once()
+        self.assertEqual(self.srv.sessions, set())
+
+        # Keep the race check after the handshake as well as HTTP admission.
+        self.srv.sessions.add(object())
+        with patch.object(server, "Session") as create:
+            sock = asyncio.run(run(json.dumps({"type": "omniriff.hello"})))
+        self.assertEqual(sock.closed[0], 4503)
+        create.assert_not_called()
 
     def test_take_upload_control_and_practice(self):
         async def run():

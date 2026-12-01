@@ -8,6 +8,12 @@ import { PedalTaps, coachTalk } from './adapters/pedal-taps';
 import type { StateFrame, HandFrame } from './protocol/types';
 
 export type OperatingMode = 'simulator' | 'live' | 'python';
+/** Select a source without starting media capture; Start still requires a user gesture. */
+export function initialSourceMode(params: URLSearchParams): OperatingMode {
+  if (params.get('showcase') === '1') return 'simulator';
+  const source = params.get('source');
+  return source === 'simulator' || source === 'python' ? source : 'live';
+}
 export interface SourceModeChangeInfo { mode: OperatingMode; label: string }
 export interface SourceConnectionInfo extends AdapterConnection { mode: OperatingMode | null }
 

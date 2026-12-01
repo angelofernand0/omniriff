@@ -6,9 +6,9 @@
 // that types out in step with the voice), the deep agent at work (plan, subagents, skills, files,
 // memory: only what the brain reports in todos/activity), then GOAL / NOW / GAP / NEXT (or the
 // session result at DONE), then what the pedal does right now, as keycaps.
-// Live and demo cues use an installed, local browser voice, or text when none is available.
+// Cues stay text-only unless the player opts into an installed, local system voice.
 // Historical replay clips can still play; live speech never waits for a paid voice service.
-// Keys exist only because the simulator has no pedal: Y / N answer Riff, M mutes.
+// Keys exist only because the simulator has no pedal: Y / N answer Riff, M toggles system voice.
 'use strict';
 
 (() => {
@@ -26,8 +26,10 @@
   };
   const TARGET = { loop: '.wave', filter: '#card-filter', reverb: '#card-reverb', bypass: '#fxPower', input: '.loop-state', hand: '#handPanel' };
   const targetOf = (f) => (f.target === 'loop' && markOn ? '#waveMark' : f.target ? TARGET[f.target] || null : null);
-  let ws = null, retry = 0, frame = null, joined = false, muted = false;
-  try { muted = localStorage.getItem('omniriff.voiceMuted') === '1'; } catch (e) { /* storage blocked */ }
+  const SYSTEM_VOICE_KEY = 'omniriff.systemVoiceEnabled';
+  let ws = null, retry = 0, frame = null, joined = false, muted = true;
+  // A new explicit opt-in replaces the old default-on mute preference.
+  try { muted = localStorage.getItem(SYSTEM_VOICE_KEY) !== '1'; } catch (e) { /* text-only when storage is blocked */ }
 
   // ---------- socket ----------
   const REPLAY_URL = params.get('replay');   // ?replay=<file.jsonl>: play a recorded coach session (replay.js), no socket
@@ -153,7 +155,7 @@
       waitTimer = setTimeout(() => {          // historical replay audio may arrive next; live speech stays local
         if (frame !== f || spoken === f.cue) return;
         if (!muted) enqueue({ text: f.cue, browser: true });
-        else if (!busy()) { held = null; show(f, f.cue.split(' ').length / 2.6); }
+        else if (!busy()) { held = null; show(f, 0); }
       }, muted ? 0 : 150);
       return;
     }
@@ -590,6 +592,20 @@
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     talking(false);
   }
+  function setSystemVoiceEnabled(enabled, persist = true) {
+    enabled = enabled === true;
+    muted = !enabled;
+    if (persist) {
+      try { localStorage.setItem(SYSTEM_VOICE_KEY, enabled ? '1' : '0'); } catch (e) { /* preference works for this page */ }
+    }
+    if (muted) {
+      clearTimeout(waitTimer);
+      stopVoice();
+      release('', 0);  // captions remain readable when pending speech is canceled
+    }
+    if (dock) dock.dataset.muted = String(muted);
+    window.dispatchEvent(new CustomEvent('omniriff:system-voice', { detail: { enabled } }));
+  }
   let talkRaf = 0;
   const buf = new Uint8Array(256);
   // Riff's mouth and body follow its voice. With the real audio routed through an analyser, the
@@ -757,14 +773,15 @@
     if (k === 'v' && !e.repeat && !e.metaKey && !e.ctrlKey) { e.preventDefault(); startTalk(false); return; }
     if (k === 'y' && send('coach.approve')) e.preventDefault();
     else if (k === 'n' && send('coach.reject')) e.preventDefault();
-    else if (k === 'm') {
-      muted = !muted;
-      try { localStorage.setItem('omniriff.voiceMuted', muted ? '1' : '0'); } catch (err) { /* blocked */ }
-      if (muted) stopVoice();
-      if (dock) dock.dataset.muted = String(muted);
-    }
+    else if (k === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) setSystemVoiceEnabled(muted);
   });
   if (dock) dock.dataset.muted = String(muted);
+  window.addEventListener('storage', (event) => {
+    if (event.key === SYSTEM_VOICE_KEY || event.key === null) {
+      setSystemVoiceEnabled(event.key === SYSTEM_VOICE_KEY && event.newValue === '1', false);
+    }
+  });
+  window.OmniRiff.systemVoice = { enabled: () => !muted, setEnabled: setSystemVoiceEnabled };
 
   window.OmniRiff.coachFeed = { get: () => frame, speaking: () => !!busy(), line: () => spoken,
     say: (text) => sendSay(text, 'typed'), talk: () => talk.mode,

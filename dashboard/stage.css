@@ -9,7 +9,7 @@
 .app { grid-template-rows: auto minmax(0, 1fr); position: relative; }
 .label .n, .foot, .loop .label-r { display: none; }
 
-.bar { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s6); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); padding: var(--s4) var(--s6); }
 .bar .logo { transform: scale(1.15); transform-origin: left center; }
 .pill { font: var(--p1)/1 var(--font-pixel); padding: var(--s2) var(--s3); border: var(--stroke) solid var(--line-2); color: var(--muted); }
 .pill[data-kind="ok"] { color: var(--ok); border-color: rgba(143, 227, 166, 0.45); }
@@ -467,7 +467,7 @@
   @media (max-height: 820px) { .bar { padding-block: var(--s2); } }
   .bar .spacer { display: none; }
   .bar .top-meters { justify-self: end; }
-  .bar-end { display: flex; gap: var(--gutter); min-width: 0; }
+  .bar-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gutter); min-width: 0; }
   .bar-end .pill { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
 }
 @media (max-width: 1199px) { .bar-end { display: contents; } }
@@ -483,3 +483,8 @@
 .loop-state { position: relative; z-index: 2; }
 .wave { z-index: 0; }
 .wheel { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; image-rendering: pixelated; }
+
+/* Header actions may grow after audio starts. Wrap inside the coach column
+   instead of allowing the RIG control to overflow the viewport. */
+.bar-end > button, .bar-end > a { flex-shrink: 0; }
+.bar-end .browser-source-button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

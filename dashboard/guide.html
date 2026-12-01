@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick start & help — OmniRiff</title>
+  <meta name="description" content="Get started with OmniRiff: connect your guitar or try the browser simulator, record a loop, use hand controls, and practice with Riff.">
+  <meta name="theme-color" content="#0B0B10">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="brand.css">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body class="guide-page">
+  <a class="guide-skip" href="#quick-start">Skip to instructions</a>
+  <header class="guide-header">
+    <a href="./" aria-label="Open OmniRiff"><img src="brand/logo-animated-bar.svg" width="162" height="46" alt="OmniRiff"></a>
+    <a class="guide-return" href="./">Open OmniRiff</a>
+  </header>
+  <main id="quick-start" class="guide-main">
+    <h1>Start playing with OmniRiff</h1>
+    <p class="guide-lead">Choose your sound, record a phrase, and let Riff help you find one thing to practice.</p>
+    <p class="guide-tab-note">This guide opens in a separate tab so your instrument can keep playing. Switch back to your OmniRiff tab whenever you’re ready.</p>
+    <nav class="guide-nav" aria-label="On this page"><a href="#first-loop">Your first loop</a><a href="#hand-controls">Hand controls</a><a href="#voice">System voice</a><a href="#shortcuts">Shortcuts</a></nav>
+
+    <section id="first-loop" aria-labelledby="first-loop-title">
+      <h2 id="first-loop-title">Your first loop</h2>
+      <ol class="guide-steps">
+        <li><h3>Choose your source</h3><p><strong>Live audio + camera</strong> is selected by default. Connect your guitar through a USB audio interface, then choose its audio input and instrument channel. On some interfaces, that’s Channel 2.</p><p>No guitar connected? Choose <strong>Browser simulator</strong> for a generated guitar and simulated hand controls. The simulator needs no camera.</p></li>
+        <li><h3>Start your sound</h3><p>Press <strong>Start live input</strong> and allow microphone and camera access when asked. Choose the correct output for your headphones or speakers. Camera access is optional for audio and manual effect controls.</p><p>In the simulator, press <strong>Start simulator</strong>. Use its guitar play/pause button to hear the generated riff.</p></li>
+        <li><h3>Give Riff a goal</h3><p>Riff connects automatically. Use <strong>Talk to Riff</strong> or hold <kbd>V</kbd> to say what you want to work on. If speech recognition isn’t available, type in the prompt instead. You can also press <kbd>Y</kbd> to start a practice round.</p><p>Just want to play? Stay in free play. Riff’s feedback appears as text; spoken replies are optional.</p></li>
+        <li><h3>Record, listen, retry</h3><p>Press <strong>Record loop</strong> or <kbd>L</kbd>, play a short phrase with several clear strums, then press <strong>Finish recording</strong> or <kbd>L</kbd> again. Riff uses the finished take to suggest a focused drill.</p><p>When Riff proposes an effect change, press <kbd>Y</kbd> to approve or <kbd>N</kbd> to decline. Try the phrase again and compare the feedback.</p></li>
+      </ol>
+    </section>
+
+    <section id="hand-controls" aria-labelledby="hands-title">
+      <h2 id="hands-title">Shape your sound by hand</h2>
+      <p>Raise your <strong>right hand above the guitar</strong>, with your palm facing the camera. Open your hand first, then pinch your thumb and index finger together and move up or down to adjust the selected effect. Release the pinch to hold the value.</p>
+      <p>Briefly hold a closed fist in that raised position to switch between Filter and Reverb. Your fretting hand and normal strumming are ignored by the gesture controls.</p>
+      <p class="guide-note">If a gesture doesn’t engage, open your hand again, keep it in view, and try above the strumming area. You can always use the on-screen controls.</p>
+    </section>
+
+    <section id="voice" aria-labelledby="voice-title">
+      <h2 id="voice-title">System voice is optional</h2>
+      <p>Riff starts with spoken replies <strong>off</strong>. Open sound settings and turn on <strong>System voice</strong> if you want feedback read aloud. Your choice is remembered in this browser.</p>
+      <p>System voice uses voices installed on your device. Sound and quality vary by browser and operating system. Riff’s written feedback is always available.</p>
+      <p>The <strong>Voice mic</strong> setting chooses the microphone you use to talk to Riff; it’s separate from spoken replies and the guitar input.</p>
+    </section>
+
+    <section id="shortcuts" aria-labelledby="keys-title">
+      <h2 id="keys-title">A few useful shortcuts</h2>
+      <dl class="guide-keys">
+        <div><dt><kbd>L</kbd></dt><dd>Record, finish, or clear a loop</dd></div>
+        <div><dt><kbd>B</kbd></dt><dd>Turn effects on or off</dd></div>
+        <div><dt><kbd>V</kbd></dt><dd>Hold to talk to Riff</dd></div>
+        <div><dt><kbd>Y</kbd> / <kbd>N</kbd></dt><dd>Approve or decline a proposed change; Y starts practice when no approval is pending</dd></div>
+        <div><dt><kbd>M</kbd></dt><dd>Toggle System voice</dd></div>
+        <div><dt><kbd>D</kbd></dt><dd>Open rig details and manual controls</dd></div>
+      </dl>
+      <p class="guide-note">Shortcuts work when you’re not typing in a field. On a touch screen, use the on-screen controls.</p>
+    </section>
+
+    <details class="guide-troubleshooting"><summary>Need a hand?</summary>
+      <h3>No sound?</h3><p>Check the audio input, instrument channel, and output in sound settings. Make sure the instrument isn’t muted. In the simulator, check the guitar play/pause button.</p>
+      <h3>Camera unavailable?</h3><p>Check browser permissions if you want hand control. Your audio and manual controls can still work without a camera.</p>
+      <h3>Riff disconnected?</h3><p>Open sound settings and use <strong>Reconnect Riff</strong> after disconnecting. If Riff is busy, close extra OmniRiff tabs and try again.</p>
+    </details>
+    <footer class="guide-footer"><p>Ready? Switch back to your OmniRiff tab.</p><a class="guide-return" href="./">Open OmniRiff</a></footer>
+  </main>
+  <script type="module" src="browser/guide.ts"></script>
+</body>
+</html>

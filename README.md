@@ -23,7 +23,7 @@
 * **Play Online Right Now:** [**https://omniriff.courses**](https://omniriff.courses/) (Mirror: [**omniriff.vercel.app**](https://omniriff.vercel.app/))
   * **Browser Simulator:** Zero-install instant rig. Generated guitar loops and simulated hand gestures run 100% in your browser without hardware or accounts.
   * **Live Audio + Camera:** Plug in your electric guitar via any USB audio interface (e.g. Focusrite Scarlett Solo) and use your laptop or USB webcam for live, real-time gesture shaping.
-* **Team Passcode for Hosted Coach:** Available privately to hackathon judges to unlock live conversational AI coaching sessions powered by LangChain Deep Agents.
+* **Hosted Coach:** Visitors need no team passcode or personal API key. The configured coach server uses its own environment API key; see [hosted setup](docs/HOSTED-COACH.md).
 
 ---
 
@@ -70,7 +70,7 @@ flowchart LR
 ### 2. 🤖 Conversational AI Coach ("Riff")
 * **LangChain Deep Agent Engine:** Stateful agent analyzing take recordings and persistent practice memory across sessions.
 * **Push-to-Talk Voice Interaction:** Speak directly to Riff using the `V` key or by holding down the physical USB foot pedal.
-* **Local Speech Synthesis:** Riff speaks coaching replies through a local browser voice when available, with captions otherwise. No voice API key is needed. The AI coach uses Gemini; use a free-tier API project without billing to avoid model charges. See [coach setup](coach/README.md).
+* **Optional System Voice:** Coaching replies appear as text by default. Enable **System voice** in sound settings to read them aloud using an installed device voice; sound and quality vary by browser and operating system. No voice API key is needed. The AI coach uses Gemini; use a free-tier API project without billing to avoid model charges. See [coach setup](coach/README.md).
 * **Safety Isolation:** The AI coach works **between takes**, never inside the real-time audio callback. Audio continues uninterrupted even if network drops or the coach process closes.
 
 ### 3. 👁️ Optical Strum Guard & Vision Gestures

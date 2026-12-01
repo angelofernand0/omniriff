@@ -1,11 +1,11 @@
-import { SourceManager, type OperatingMode } from './source-manager';
+import { SourceManager, initialSourceMode, type OperatingMode } from './source-manager';
 import type { StateFrame, HandFrame } from './protocol/types';
 import './controls.css';
-import { RemoteCoach, coachConfig, saveCoachConfig } from './coach/remote-coach';
-import { DemoCoach, resetDemoMemory } from './coach/demo-coach';
+import { RemoteCoach, coachConfig } from './coach/remote-coach';
+import { DemoCoach } from './coach/demo-coach';
 import { AutoplayShowcase } from './coach/autoplay-showcase';
-import { devDemoUnlocked, lockDevDemo, unlockDevDemo } from './coach/dev-demo-lock';
 import { installVoiceMic, saveVoiceMic, savedVoiceMic } from './audio/voice-mic';
+import { rememberQuickStart, shouldShowQuickStart } from './onboarding';
 
 type BrowserSource = {
   onState(cb: (frame: StateFrame) => void): void;
@@ -26,9 +26,8 @@ let hasStarted = false;
 const app = document.getElementById('app')!;
 document.body.dataset.browser = 'true';
 const params = new URLSearchParams(location.search);
-const initial = params.get('source');
 const showcaseMode = params.get('showcase') === '1';
-const initialMode: OperatingMode = !showcaseMode && (initial === 'live' || initial === 'python') ? initial : 'simulator';
+const initialMode = initialSourceMode(params);
 
 window.OmniBrowserSource = {
   onState: cb => manager.onState(cb),
@@ -62,14 +61,14 @@ for (const file of ['juice.js', 'riff.js', 'stage.js', 'tape.js']) await loadCla
 
 // Riff, the real AI coach, hosted (coach/server.py). The instrument stays in this browser.
 // ?coach=demo: the pitch's scripted session in the browser (coach/demo-coach.ts), no server.
-// Dev demo (?coach=demo): only in a browser unlocked with the team password (coach/dev-demo-lock.ts).
-const devUnlocked = await devDemoUnlocked();
-const demoCoach = !showcaseMode && params.get('coach') === 'demo' && devUnlocked ? new DemoCoach(manager, params.get('fresh') === '1') : null;
+// Dev demo (?coach=demo): an explicitly selected, scripted session, available without a password.
+const demoCoach = !showcaseMode && params.get('coach') === 'demo' ? new DemoCoach(manager, params.get('fresh') === '1') : null;
 const showcaseCoach = showcaseMode ? new AutoplayShowcase(manager) : null;
 if (params.get('fresh') === '1') {   // applied once; a later reload keeps whatever the demo remembers
   const clean = new URL(location.href); clean.searchParams.delete('fresh'); history.replaceState(null, '', clean);
 }
-const hosted = params.get('coach') === 'off' || demoCoach || showcaseCoach ? null : coachConfig(params);
+const configuredCoach = coachConfig(params);
+const hosted = params.get('coach') === 'off' || demoCoach || showcaseCoach ? null : configuredCoach;
 const remoteCoach = hosted ? new RemoteCoach(hosted, manager) : null;
 if (demoCoach || showcaseCoach) {
   window.OmniCoachSocket = (showcaseCoach || demoCoach)!.socketFactory;
@@ -87,6 +86,14 @@ sourceButton.className = 'browser-source-button';
 sourceButton.textContent = 'START SOUND';
 sourceButton.setAttribute('aria-label', 'Sound and source settings');
 document.getElementById('drawerBtn')!.before(sourceButton);
+const helpLink = document.createElement('a');
+helpLink.href = 'guide.html';
+helpLink.className = 'browser-help-link';
+helpLink.textContent = 'HELP';
+helpLink.target = '_blank';
+helpLink.rel = 'noopener';
+helpLink.setAttribute('aria-label', 'Help and quick start (opens in a new tab)');
+document.getElementById('drawerBtn')!.before(helpLink);
 
 const dialog = document.createElement('dialog');
 dialog.className = 'browser-settings';
@@ -94,6 +101,13 @@ dialog.setAttribute('aria-labelledby', 'browserTitle');
 dialog.innerHTML = `
   <form method="dialog" class="browser-settings-heading"><h1 id="browserTitle">PLAY OMNIRIFF</h1><button aria-label="Close sound settings">×</button></form>
   <p class="browser-intro">A guitar, effects, and hand control. Right in your browser.</p>
+  <section id="browserWelcome" class="browser-welcome" aria-labelledby="welcomeTitle" hidden>
+    <h2 id="welcomeTitle">First time here?</h2>
+    <p>Choose your input, record a phrase, and get one clear thing to practice. The quick start shows you how.</p>
+    <div class="browser-actions"><a id="welcomeGuide" class="browser-guide-link" href="guide.html" target="_blank" rel="noopener">Open quick start <span class="browser-new-tab">(new tab)</span></a><button id="welcomeDismiss" type="button">Skip for now</button></div>
+    <p class="browser-welcome-note">You can always reopen the guide from Help.</p>
+  </section>
+  <p id="browserHelpRow" class="browser-help-row"><a href="guide.html" target="_blank" rel="noopener">Help & quick start <span class="browser-new-tab">(new tab)</span></a></p>
   <label>Source<select id="browserMode"><option value="simulator">Browser simulator</option><option value="live">Live audio + camera</option></select></label>
   <p id="browserDescription"></p>
   <p id="browserStatus" role="status" aria-live="polite">Ready. Sound starts when you press Start.</p>
@@ -109,28 +123,18 @@ dialog.innerHTML = `
   </fieldset>
   <details id="browserCoach" open><summary>Riff, the AI coach <span id="coachMode"></span></summary>
     <p>${showcaseMode ? 'This is a silent, scripted visual example. The guitar and hands are simulated; coaching words and numbers are prepared, not measured from these takes. No AI server is contacted.' : 'Riff listens to each loop you record (and watches your hand if the camera is on), then picks one thing to practice. Your sound stays in this browser; finished loops go to the coach server.'}</p>
-    <label>Coach server<input id="coachServer" type="url" placeholder="wss://…/coach" autocomplete="off"></label>
-    <label>Team passcode<input id="coachKey" type="password" autocomplete="off"></label>
+    <label hidden>Coach server<input id="coachServer" type="url" placeholder="wss://…/coach" autocomplete="off" disabled></label>
+    <label hidden>Team passcode<input id="coachKey" type="password" autocomplete="off" disabled></label>
     <label>Voice mic (talking to Riff)<select id="voiceMic"><option value="">Laptop mic (automatic)</option></select></label>
-    <div class="browser-actions"><button type="button" id="coachConnect">Connect Riff</button><button type="button" id="coachForget">Disconnect Riff</button></div>
+    <label class="browser-check"><input id="systemVoice" type="checkbox" aria-describedby="systemVoiceHelp">System voice</label>
+    <p id="systemVoiceHelp" class="browser-explainer">Read Riff’s replies aloud with a voice installed on your device. Sound and quality vary by browser and operating system. Feedback is always shown as text.</p>
+    <div class="browser-actions"><button type="button" id="coachConnect" hidden>Reconnect Riff</button><button type="button" id="coachForget">Disconnect Riff</button></div>
     <p id="coachStatus" role="status" aria-live="polite"></p>
   </details>
   <details id="browserPedal"><summary>USB Pedal (Arduino footswitch) <span id="pedalMode"></span></summary>
     <p>Connect your USB Arduino footswitch (115200 baud). Tap to loop, hold to approve. <strong>Double-tap to talk to Riff</strong>: say it, then pause (or tap) to send. Riff hears the voice mic, not the guitar.</p>
     <div class="browser-actions"><button type="button" id="pedalConnect">Connect USB pedal</button></div>
     <p id="pedalStatus" role="status" aria-live="polite"></p>
-  </details>
-  <details id="devDemo"><summary>Dev demo <span id="devMode"></span></summary>
-    <div id="devLocked">
-      <label>Password<input id="devPass" type="password" autocomplete="off"></label>
-      <div class="browser-actions"><button type="button" id="devUnlock">Unlock</button></div>
-    </div>
-    <div id="devOpen" hidden>
-      <div class="browser-actions"><button type="button" id="devLive">My guitar + camera</button><button type="button" id="devSim">Simulated guitar</button></div>
-      <div class="browser-actions"><button type="button" id="demoReset">Reset for the pitch</button><button type="button" id="demoLeave">Leave dev demo</button><button type="button" id="devLock">Lock</button></div>
-      <p>The pitch session, scripted. <strong>Simulated guitar</strong> is the backup when the real rig fails: the computer plays the riff and you take it from the keyboard. <strong>L</strong> starts and stops a take, <strong>V</strong> (hold) or a pedal double-tap talks to Riff, <strong>Y</strong> or a pedal hold approves.</p>
-    </div>
-    <p id="devStatus" role="status" aria-live="polite"></p>
   </details>
   <p class="browser-footnote">${showcaseMode ? 'The looper and effects run locally. Riff’s story here is scripted and makes no coach-server request.' : 'Filter, reverb and looping run in your browser. Riff, the coach, runs on the coach server.'}</p>`;
 document.body.append(dialog);
@@ -145,11 +149,47 @@ const stop = $<HTMLButtonElement>('browserStop');
 const mute = $<HTMLButtonElement>('browserMute');
 const status = $('browserStatus');
 mode.value = initialMode === 'live' ? 'live' : 'simulator';
+const welcome = $('browserWelcome');
+const helpRow = $('browserHelpRow');
+welcome.hidden = showcaseMode || !!demoCoach || !shouldShowQuickStart();
+helpRow.hidden = !welcome.hidden;
+function dismissWelcome(focusInput = false) {
+  rememberQuickStart(); welcome.hidden = true; helpRow.hidden = false;
+  if (focusInput) mode.focus();
+}
+$('welcomeDismiss').addEventListener('click', () => dismissWelcome(true));
+$('welcomeGuide').addEventListener('click', () => dismissWelcome());
+
+const systemVoice = $<HTMLInputElement>('systemVoice');
+const SYSTEM_VOICE_KEY = 'omniriff.systemVoiceEnabled';
+type SystemVoice = { enabled(): boolean; setEnabled(enabled: boolean): void };
+const voiceControl = (): SystemVoice | undefined => (window as any).OmniRiff?.systemVoice;
+try { systemVoice.checked = voiceControl()?.enabled() ?? localStorage.getItem(SYSTEM_VOICE_KEY) === '1'; }
+catch { systemVoice.checked = false; }
+systemVoice.addEventListener('change', () => {
+  const control = voiceControl();
+  if (control) control.setEnabled(systemVoice.checked);
+  else {
+    try { localStorage.setItem(SYSTEM_VOICE_KEY, systemVoice.checked ? '1' : '0'); }
+    catch { /* The current checkbox still reflects the player's choice. */ }
+  }
+});
+window.addEventListener('omniriff:system-voice', event => {
+  const enabled = (event as CustomEvent<{ enabled: boolean }>).detail?.enabled;
+  if (typeof enabled === 'boolean') systemVoice.checked = enabled;
+});
+if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+  systemVoice.disabled = true;
+  $('systemVoiceHelp').textContent = 'System voice is unavailable in this browser. Riff’s feedback is always shown as text.';
+}
+if (showcaseMode) systemVoice.closest('label')!.hidden = $('systemVoiceHelp').hidden = true;
 
 function selectedMode(): OperatingMode { return mode.value as OperatingMode; }
 function browserAdapter() { return manager.activeMode === 'live' ? manager.live : manager.simulator; }
 function describe() {
   const selected = selectedMode();
+  if (!hasStarted && !busy) status.textContent = showcaseMode ? 'Tap Start autoplay showcase to watch.'
+    : selected === 'live' ? 'Tap Start live input to play.' : 'Tap Start simulator to play.';
   const liveEl = $('browserLive');
   if (liveEl) liveEl.hidden = selected !== 'live';
   $('browserDescription').textContent = {
@@ -213,7 +253,7 @@ let loopControl: HTMLButtonElement | undefined;
 manager.onConnection(info => {
   connected = info.status === 'connected';
   status.dataset.kind = info.status;
-  status.textContent = !hasStarted && info.status === 'stopped' ? (showcaseMode ? 'Tap Start autoplay showcase to watch.' : 'Tap Start simulator to play.') : info.message || ({ starting: 'Starting…', connected: 'Connected.', disconnected: 'Disconnected. Waiting for the source.', stopped: 'Stopped. Microphone, camera and browser audio are released.', error: 'Could not start the source.' })[info.status];
+  status.textContent = info.message || ({ starting: 'Starting…', connected: 'Connected.', disconnected: 'Disconnected. Waiting for the source.', stopped: 'Stopped. Microphone, camera and browser audio are released.', error: 'Could not start the source.' })[info.status];
   describe(); label();
 });
 manager.onModeChange(() => label());
@@ -346,59 +386,22 @@ $('browserShowcase')?.addEventListener('click', () => {
   location.assign(next);
 });
 const coachServer = $<HTMLInputElement>('coachServer');
-const coachKey = $<HTMLInputElement>('coachKey');
-coachServer.value = hosted?.url ?? '';
-coachKey.value = hosted?.key ?? '';
+coachServer.value = configuredCoach?.url ?? '';
 const coachStatus = $('coachStatus');
-coachStatus.textContent = showcaseCoach ? 'Autoplay showcase: scripted, visual-only, no AI server.' : demoCoach ? 'Dev demo: the pitch session, scripted in this browser.' : remoteCoach ? 'Connecting to Riff…' : 'Not connected. Ask your team for the server address and passcode.';
+coachStatus.textContent = showcaseCoach ? 'Autoplay showcase: scripted, visual-only, no AI server.' : demoCoach ? 'Dev demo: the pitch session, scripted in this browser.' : remoteCoach ? 'Connecting to Riff…' : configuredCoach ? 'Riff is disconnected.' : 'Riff is unavailable. Please try again later.';
+$('coachConnect').hidden = !!remoteCoach || !configuredCoach;
+$('coachForget').hidden = !remoteCoach;
 if (remoteCoach) remoteCoach.status = text => { coachStatus.textContent = text; };
-function reloadWithCoach(url: string, key: string) {
-  saveCoachConfig(url, key);
+function reloadWithCoach(enabled: boolean) {
   const next = new URL(location.href);
   next.searchParams.delete('coachserver'); next.searchParams.delete('coachkey'); next.searchParams.delete('coach');
+  if (!enabled) next.searchParams.set('coach', 'off');
   if (manager.activeMode && manager.activeMode !== 'python') next.searchParams.set('source', manager.activeMode);
   location.assign(next);
 }
-$('coachConnect').addEventListener('click', () => {
-  if (!/^wss?:\/\//.test(coachServer.value.trim())) { coachStatus.textContent = 'The server address starts with wss:// (or ws:// on this computer).'; return; }
-  reloadWithCoach(coachServer.value, coachKey.value);
-});
-$('coachForget').addEventListener('click', () => reloadWithCoach('', ''));
+$('coachConnect').addEventListener('click', () => reloadWithCoach(true));
+$('coachForget').addEventListener('click', () => reloadWithCoach(false));
 
-// Dev demo: password, then the two ways to run the pitch session (same as ?coach=demo&source=...).
-function reloadDemo(demo: boolean, source?: 'live' | 'simulator') {
-  const next = new URL(location.href);
-  for (const key of ['coach', 'fresh', 'coachserver', 'coachkey']) next.searchParams.delete(key);
-  if (demo) next.searchParams.set('coach', 'demo');
-  next.searchParams.set('source', source ?? (selectedMode() === 'live' ? 'live' : 'simulator'));
-  location.assign(next);
-}
-const devStatus = $('devStatus');
-function showDev(open: boolean) {
-  $('devLocked').hidden = open;
-  $('devOpen').hidden = !open;
-  $('demoReset').hidden = $('demoLeave').hidden = !demoCoach;
-  $('devMode').textContent = demoCoach ? '· ON' : '';
-}
-showDev(devUnlocked);
-if (demoCoach) ($('devDemo') as HTMLDetailsElement).open = true;
-if (params.get('coach') === 'demo' && !devUnlocked) {
-  ($('devDemo') as HTMLDetailsElement).open = true;
-  devStatus.textContent = 'Enter the password to open the dev demo.';
-}
-async function tryUnlock() {
-  const ok = await unlockDevDemo($<HTMLInputElement>('devPass').value);
-  $<HTMLInputElement>('devPass').value = '';
-  devStatus.textContent = ok ? '' : 'Wrong password.';
-  if (ok) showDev(true);
-}
-$('devUnlock').addEventListener('click', () => { void tryUnlock(); });
-$('devPass').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void tryUnlock(); } });
-$('devLive').addEventListener('click', () => reloadDemo(true, 'live'));
-$('devSim').addEventListener('click', () => reloadDemo(true, 'simulator'));
-$('demoReset').addEventListener('click', () => { resetDemoMemory(); reloadDemo(true); });   // the pitch opening
-$('demoLeave').addEventListener('click', () => reloadDemo(false));
-$('devLock').addEventListener('click', () => { lockDevDemo(); if (demoCoach) reloadDemo(false); else showDev(false); });
 $('coachMode').textContent = showcaseCoach ? '· SCRIPTED SHOWCASE' : demoCoach ? '· DEV DEMO' : remoteCoach ? '· LIVE' : '';
 for (const id of ['coachServer', 'coachKey', 'coachConnect', 'coachForget']) {
   const el = document.getElementById(id);
@@ -459,3 +462,4 @@ if (pedalLed) {
 describe();
 if (!showcaseMode) void refreshDevices().catch(() => { /* no media devices */ });
 dialog.showModal();
+if (!welcome.hidden) rememberQuickStart();
