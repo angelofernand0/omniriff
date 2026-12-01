@@ -16,9 +16,9 @@ browser (Vercel)                                   coach server (any container h
 ```
 
 ## Test it from the website
-1. Open the site. Riff connects to the server configured by `VITE_COACH_SERVER` without a
-   passcode. For another server, open **Riff, the AI coach** in settings, paste its address
-   (`wss://.../coach`) and select **Connect Riff**. The browser remembers that address.
+1. Open the site. Riff connects automatically to the server configured by `VITE_COACH_SERVER`,
+   without displaying its address or asking for a passcode. **Disconnect Riff** is available
+   in settings; **Reconnect Riff** appears after disconnecting and uses the same server.
 2. **Live audio + camera** is selected by default. Choose the interface's instrument channel
    and press Start to grant microphone/camera access. **Browser simulator** remains available;
    explicit `?source=simulator` and `?showcase=1` links retain their simulated behavior.
