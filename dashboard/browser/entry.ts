@@ -1,7 +1,7 @@
 import { SourceManager, initialSourceMode, type OperatingMode } from './source-manager';
 import type { StateFrame, HandFrame } from './protocol/types';
 import './controls.css';
-import { RemoteCoach, coachConfig, saveCoachConfig } from './coach/remote-coach';
+import { RemoteCoach, coachConfig } from './coach/remote-coach';
 import { DemoCoach, resetDemoMemory } from './coach/demo-coach';
 import { AutoplayShowcase } from './coach/autoplay-showcase';
 import { installVoiceMic, saveVoiceMic, savedVoiceMic } from './audio/voice-mic';
@@ -107,10 +107,10 @@ dialog.innerHTML = `
   </fieldset>
   <details id="browserCoach" open><summary>Riff, the AI coach <span id="coachMode"></span></summary>
     <p>${showcaseMode ? 'This is a silent, scripted visual example. The guitar and hands are simulated; coaching words and numbers are prepared, not measured from these takes. No AI server is contacted.' : 'Riff listens to each loop you record (and watches your hand if the camera is on), then picks one thing to practice. Your sound stays in this browser; finished loops go to the coach server.'}</p>
-    <label>Coach server<input id="coachServer" type="url" placeholder="wss://…/coach" autocomplete="off"></label>
+    <label hidden>Coach server<input id="coachServer" type="url" placeholder="wss://…/coach" autocomplete="off" disabled></label>
     <label hidden>Team passcode<input id="coachKey" type="password" autocomplete="off" disabled></label>
     <label>Voice mic (talking to Riff)<select id="voiceMic"><option value="">Laptop mic (automatic)</option></select></label>
-    <div class="browser-actions"><button type="button" id="coachConnect">Connect Riff</button><button type="button" id="coachForget">Disconnect Riff</button></div>
+    <div class="browser-actions"><button type="button" id="coachConnect" hidden>Reconnect Riff</button><button type="button" id="coachForget">Disconnect Riff</button></div>
     <p id="coachStatus" role="status" aria-live="polite"></p>
   </details>
   <details id="browserPedal"><summary>USB Pedal (Arduino footswitch) <span id="pedalMode"></span></summary>
@@ -346,23 +346,21 @@ $('browserShowcase')?.addEventListener('click', () => {
   location.assign(next);
 });
 const coachServer = $<HTMLInputElement>('coachServer');
-coachServer.value = hosted?.url ?? '';
+coachServer.value = configuredCoach?.url ?? '';
 const coachStatus = $('coachStatus');
-coachStatus.textContent = showcaseCoach ? 'Autoplay showcase: scripted, visual-only, no AI server.' : demoCoach ? 'Dev demo: the pitch session, scripted in this browser.' : remoteCoach ? 'Connecting to Riff…' : 'Not connected. Configure the coach server address to connect Riff.';
+coachStatus.textContent = showcaseCoach ? 'Autoplay showcase: scripted, visual-only, no AI server.' : demoCoach ? 'Dev demo: the pitch session, scripted in this browser.' : remoteCoach ? 'Connecting to Riff…' : configuredCoach ? 'Riff is disconnected.' : 'Riff is unavailable. Please try again later.';
+$('coachConnect').hidden = !!remoteCoach || !configuredCoach;
+$('coachForget').hidden = !remoteCoach;
 if (remoteCoach) remoteCoach.status = text => { coachStatus.textContent = text; };
-function reloadWithCoach(url: string) {
-  saveCoachConfig(url);
+function reloadWithCoach(enabled: boolean) {
   const next = new URL(location.href);
   next.searchParams.delete('coachserver'); next.searchParams.delete('coachkey'); next.searchParams.delete('coach');
-  if (!url.trim()) next.searchParams.set('coach', 'off');
+  if (!enabled) next.searchParams.set('coach', 'off');
   if (manager.activeMode && manager.activeMode !== 'python') next.searchParams.set('source', manager.activeMode);
   location.assign(next);
 }
-$('coachConnect').addEventListener('click', () => {
-  if (!/^wss?:\/\//.test(coachServer.value.trim())) { coachStatus.textContent = 'The server address starts with wss:// (or ws:// on this computer).'; return; }
-  reloadWithCoach(coachServer.value);
-});
-$('coachForget').addEventListener('click', () => reloadWithCoach(''));
+$('coachConnect').addEventListener('click', () => reloadWithCoach(true));
+$('coachForget').addEventListener('click', () => reloadWithCoach(false));
 
 // Dev demo: the two ways to run the scripted session (same as ?coach=demo&source=...).
 function reloadDemo(demo: boolean, source?: 'live' | 'simulator') {
